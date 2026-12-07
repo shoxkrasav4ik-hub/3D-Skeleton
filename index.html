@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Anatomical Feline Skeleton — Wireframe Study</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            color: #e5e5e5;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            overflow: hidden;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            cursor: grab;
+        }
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .hud-panel {
+            background: rgba(5, 5, 5, 0.72);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            transition: opacity 0.35s ease, transform 0.35s ease, border-color 0.2s ease;
+        }
+        .hud-btn {
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(255, 255, 255, 0.02);
+            color: #a3a3a3;
+            transition: all 0.2s ease;
+        }
+        .hud-btn:hover {
+            border-color: rgba(255, 255, 255, 0.45);
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.07);
+        }
+        .hud-btn.active {
+            border-color: rgba(255, 255, 255, 0.85);
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.12);
+        }
+        .hud-hidden {
+            opacity: 0 !important;
+            pointer-events: none !important;
+            transform: translateY(4px);
+        }
+    </style>
+
+    <!-- Import Map for Three.js ES Modules -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <!-- Fullscreen 3D WebGL Viewport -->
+    <div id="canvas-container"></div>
+
+    <!-- Minimal Museum-Grade Top-Left Specimen Header -->
+    <header id="hud-header" class="fixed top-5 left-5 z-10 pointer-events-none transition-opacity duration-300">
+        <div class="border-l border-white/40 pl-3.5 py-0.5">
+            <div class="mono text-[10px] tracking-[0.25em] text-neutral-400 uppercase">Specimen No. 04-F // Osteology</div>
+            <h1 class="text-sm sm:text-base font-light tracking-[0.14em] text-white uppercase mt-0.5">Panthera — Articulated Wireframe</h1>
+            <p class="mono text-[11px] text-neutral-500 mt-1">244 Procedural Skeletal Elements</p>
+        </div>
+    </header>
+
+    <!-- Top-Right Minimal HUD Visibility Toggle (Always Accessible) -->
+    <div class="fixed top-5 right-5 z-20 flex items-center gap-2">
+        <button id="toggle-hud-btn" title="Toggle Interface Overlay (H)" class="hud-panel hud-btn rounded px-3 py-1.5 mono text-[11px] tracking-wider uppercase flex items-center gap-2 cursor-pointer">
+            <span id="hud-indicator" class="w-1.5 h-1.5 rounded-full bg-white"></span>
+            <span id="hud-btn-label">HUD</span>
+        </button>
+    </div>
+
+    <!-- Bottom-Left Camera Presets & Motion Controls -->
+    <aside id="hud-controls" class="fixed bottom-5 left-5 z-10 flex flex-col gap-2.5 max-w-[calc(100vw-2.5rem)] transition-all duration-300">
+        <!-- Camera Focus Presets -->
+        <div class="hud-panel rounded-md p-1.5 flex flex-wrap items-center gap-1">
+            <span class="mono text-[10px] uppercase tracking-widest text-neutral-500 px-2">View</span>
+            <button data-preset="full" class="preset-btn hud-btn active rounded px-2.5 py-1 text-xs font-normal tracking-wide cursor-pointer">Full Skeleton</button>
+            <button data-preset="skull" class="preset-btn hud-btn rounded px-2.5 py-1 text-xs font-normal tracking-wide cursor-pointer">Cranium & Jaw</button>
+            <button data-preset="ribcage" class="preset-btn hud-btn rounded px-2.5 py-1 text-xs font-normal tracking-wide cursor-pointer">Thoracic Cage</button>
+            <button data-preset="spine" class="preset-btn hud-btn rounded px-2.5 py-1 text-xs font-normal tracking-wide cursor-pointer">Spine & Tail</button>
+        </div>
+
+        <!-- Simulation & Camera Reset Bar -->
+        <div class="flex flex-wrap items-center gap-2">
+            <button id="toggle-motion-btn" class="hud-panel hud-btn rounded-md px-3 py-1.5 text-xs tracking-wide flex items-center gap-2 cursor-pointer">
+                <span id="motion-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span id="motion-label">Respiration: Active</span>
+            </button>
+            <button id="reset-cam-btn" class="hud-panel hud-btn rounded-md px-3 py-1.5 text-xs tracking-wide cursor-pointer">
+                Reset Camera
+            </button>
+        </div>
+    </aside>
+
+    <!-- Bottom-Right Subtle Navigation Legend -->
+    <footer id="hud-legend" class="fixed bottom-5 right-5 z-10 hidden md:block transition-all duration-300 pointer-events-none">
+        <div class="hud-panel rounded-md px-3.5 py-2.5 mono text-[10px] text-neutral-400 space-y-1 tracking-wider">
+            <div class="flex justify-between gap-6">
+                <span class="text-neutral-500">LMB / DRAG</span>
+                <span class="text-neutral-200">ORBIT ROTATE</span>
+            </div>
+            <div class="flex justify-between gap-6">
+                <span class="text-neutral-500">RMB / SHIFT+DRAG</span>
+                <span class="text-neutral-200">PAN CAMERA</span>
+            </div>
+            <div class="flex justify-between gap-6">
+                <span class="text-neutral-500">SCROLL / PINCH</span>
+                <span class="text-neutral-200">ZOOM DEPTH</span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Main 3D Procedural Skeleton Engine -->
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        /**
+         * Global Scene, Camera, Renderer, and Animation State
+         */
+        let scene, camera, renderer, controls;
+        let skeletonRoot;
+        let isAnimating = true;
+        let clock = new THREE.Clock();
+
+        // References for subtle procedural respiration and ambient kinematics
+        const animatedParts = {
+            neckGroup: null,
+            headGroup: null,
+            jawGroup: null,
+            ribs: [],
+            sternum: null,
+            tailSegments: [],
+            spineGroups: []
+        };
+
+        // Smooth camera interpolation state for preset views
+        const cameraTransition = {
+            active: false,
+            targetPos: new THREE.Vector3(4.2, 1.85, 6.2),
+            targetLookAt: new THREE.Vector3(0.15, 0.55, 0.0)
+        };
+
+        // Camera Presets calibrated to the anatomical proportions of the skeleton
+        const CAMERA_PRESETS = {
+            full: {
+                pos: new THREE.Vector3(4.3, 1.8, 6.1),
+                lookAt: new THREE.Vector3(0.1, 0.55, 0.0)
+            },
+            skull: {
+                pos: new THREE.Vector3(3.65, 1.78, 1.65),
+                lookAt: new THREE.Vector3(2.45, 1.38, 0.0)
+            },
+            ribcage: {
+                pos: new THREE.Vector3(2.45, 1.45, 2.75),
+                lookAt: new THREE.Vector3(0.72, 0.92, 0.0)
+            },
+            spine: {
+                pos: new THREE.Vector3(-4.1, 2.1, 4.4),
+                lookAt: new THREE.Vector3(-1.35, 0.78, 0.0)
+            }
+        };
+
+        /**
+         * Palette of Crisp Monochrome Wireframe Line Materials
+         * Varying subtle luminance creates volumetric hierarchy and depth without solid fills.
+         */
+        const MATERIALS = {
+            primaryWhite: new THREE.LineBasicMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.92
+            }),
+            brightSilver: new THREE.LineBasicMaterial({
+                color: 0xe6e6e6,
+                transparent: true,
+                opacity: 0.78
+            }),
+            midGray: new THREE.LineBasicMaterial({
+                color: 0xb5b5b5,
+                transparent: true,
+                opacity: 0.62
+            }),
+            subtleStructure: new THREE.LineBasicMaterial({
+                color: 0x858585,
+                transparent: true,
+                opacity: 0.45
+            }),
+            fineDetail: new THREE.LineBasicMaterial({
+                color: 0xd9d9d9,
+                transparent: true,
+                opacity: 0.85
+            })
+        };
+
+        /**
+         * Helper: Converts any BufferGeometry into crisp wireframe line segments.
+         * Uses EdgesGeometry for clean structural contours or WireframeGeometry for full lattice mesh.
+         */
+        function createWireMesh(geometry, material = MATERIALS.brightSilver, useFullWireframe = false, edgeThreshold = 14) {
+            const wireGeo = useFullWireframe
+                ? new THREE.WireframeGeometry(geometry)
+                : new THREE.EdgesGeometry(geometry, edgeThreshold);
+            const lines = new THREE.LineSegments(wireGeo, material);
+            geometry.dispose(); // Free source solid buffer immediately
+            return lines;
+        }
+
+        /**
+         * Helper: Creates an anatomical long bone (femur, humerus, radius, tibia, etc.)
+         * with flared epiphyses (joint ends) and a slender diaphysis (shaft) between two 3D points.
+         */
+        function createAnatomicalLongBone(startVec, endVec, radiusStart, radiusMid, radiusEnd, material = MATERIALS.brightSilver, radialSegments = 10) {
+            const dir = new THREE.Vector3().subVectors(endVec, startVec);
+            const length = dir.length();
+            const midPoint = new THREE.Vector3().addVectors(startVec, endVec).multiplyScalar(0.5);
+
+            // Lathe profile mimicking realistic cortical bone tapering and joint condyles
+            const points = [
+                new THREE.Vector2(0.001, -length * 0.5),
+                new THREE.Vector2(radiusStart * 0.85, -length * 0.48),
+                new THREE.Vector2(radiusStart, -length * 0.41),
+                new THREE.Vector2(radiusMid * 1.15, -length * 0.25),
+                new THREE.Vector2(radiusMid, 0),
+                new THREE.Vector2(radiusMid * 1.12, length * 0.25),
+                new THREE.Vector2(radiusEnd, length * 0.41),
+                new THREE.Vector2(radiusEnd * 0.85, length * 0.48),
+                new THREE.Vector2(0.001, length * 0.5)
+            ];
+
+            const latheGeo = new THREE.LatheGeometry(points, radialSegments);
+            const wireBone = createWireMesh(latheGeo, material, true);
+
+            // Orient bone along vector from startVec to endVec
+            const group = new THREE.Group();
+            group.position.copy(midPoint);
+            const up = new THREE.Vector3(0, 1, 0);
+            const quaternion = new THREE.Quaternion().setFromUnitVectors(up, dir.clone().normalize());
+            group.quaternion.copy(quaternion);
+            group.add(wireBone);
+
+            return group;
+        }
+
+        /**
+         * Helper: Creates a curved tubular bone (such as a rib or zygomatic arch) along a CatmullRomCurve3
+         * with variable radius tapering from proximal head to distal tip.
+         */
+        function createTaperedCurvedBone(controlPoints, radiusStart, radiusEnd, tubularSegments = 22, radialSegments = 6, material = MATERIALS.midGray) {
+            const curve = new THREE.CatmullRomCurve3(controlPoints);
+            const frames = curve.computeFrenetFrames(tubularSegments, false);
+
+            const positions = [];
+            const indices = [];
+
+            for (let i = 0; i <= tubularSegments; i++) {
+                const t = i / tubularSegments;
+                const pt = curve.getPointAt(t);
+                const N = frames.normals[i];
+                const B = frames.binormals[i];
+
+                // Smooth anatomical taper along curve
+                const r = THREE.MathUtils.lerp(radiusStart, radiusEnd, Math.pow(t, 0.85));
+
+                for (let j = 0; j <= radialSegments; j++) {
+                    const theta = (j / radialSegments) * Math.PI * 2;
+                    const sin = Math.sin(theta);
+                    const cos = -Math.cos(theta);
+
+                    // Slightly flattened cross-section like real ribs
+                    const rx = r * 1.15;
+                    const rz = r * 0.72;
+
+                    const vx = pt.x + (cos * rx * N.x + sin * rz * B.x);
+                    const vy = pt.y + (cos * rx * N.y + sin * rz * B.y);
+                    const vz = pt.z + (cos * rx * N.z + sin * rz * B.z);
+
+                    positions.push(vx, vy, vz);
+                }
+            }
+
+            const stride = radialSegments + 1;
+            for (let i = 0; i < tubularSegments; i++) {
+                for (let j = 0; j < radialSegments; j++) {
+                    const a = i * stride + j;
+                    const b = (i + 1) * stride + j;
+                    const c = (i + 1) * stride + (j + 1);
+                    const d = i * stride + (j + 1);
+
+                    indices.push(a, b, d);
+                    indices.push(b, c, d);
+                }
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setIndex(indices);
+
+            return createWireMesh(geo, material, true);
+        }
+
+        /**
+         * Builds a single anatomically detailed Vertebra with:
+         * - Centrum (cylindrical vertebral body)
+         * - Neural Arch / Spinal Canal ring
+         * - Dorsal Spinous Process (angled ridge)
+         * - Bilateral Transverse Processes (wing projections)
+         */
+        function createVertebra(scale = 1.0, spinousHeight = 0.14, spinousAngle = -0.35, transverseWidth = 0.14, isCervical = false) {
+            const vGroup = new THREE.Group();
+
+            // 1. Vertebral Centrum (Body)
+            const bodyLen = 0.088 * scale;
+            const bodyRad = 0.044 * scale;
+            const centrumGeo = new THREE.CylinderGeometry(bodyRad * 0.94, bodyRad, bodyLen, 10, 1);
+            centrumGeo.rotateZ(Math.PI / 2);
+            vGroup.add(createWireMesh(centrumGeo, MATERIALS.brightSilver, true));
+
+            // 2. Neural Arch (dorsal ring housing spinal cord)
+            const archGeo = new THREE.TorusGeometry(bodyRad * 0.72, bodyRad * 0.22, 5, 10, Math.PI * 1.15);
+            archGeo.rotateY(Math.PI / 2);
+            archGeo.translate(0, bodyRad * 0.95, 0);
+            vGroup.add(createWireMesh(archGeo, MATERIALS.midGray, true));
+
+            // 3. Dorsal Spinous Process
+            if (spinousHeight > 0.01) {
+                const spGeo = new THREE.ConeGeometry(0.018 * scale, spinousHeight, 4, 1);
+                spGeo.scale(1.3, 1.0, 0.45);
+                const spMesh = createWireMesh(spGeo, MATERIALS.primaryWhite, true);
+                spMesh.position.set(Math.sin(spinousAngle) * spinousHeight * 0.4, bodyRad * 1.3 + spinousHeight * 0.45, 0);
+                spMesh.rotation.z = spinousAngle;
+                vGroup.add(spMesh);
+            }
+
+            // 4. Bilateral Transverse Processes (Left & Right wings)
+            if (transverseWidth > 0.01) {
+                [-1, 1].forEach(side => {
+                    const tpGeo = new THREE.ConeGeometry(0.016 * scale, transverseWidth, 4, 1);
+                    tpGeo.scale(1.2, 1.0, 0.5);
+                    const tpMesh = createWireMesh(tpGeo, MATERIALS.midGray, true);
+                    tpMesh.position.set(-0.01 * scale, bodyRad * 0.35, side * (bodyRad * 0.7 + transverseWidth * 0.45));
+                    tpMesh.rotation.x = side * (Math.PI * 0.48);
+                    tpMesh.rotation.y = side * (isCervical ? -0.35 : -0.15);
+                    vGroup.add(tpMesh);
+                });
+            }
+
+            // 5. Articular Zygapophyses (interlocking facets)
+            [-1, 1].forEach(side => {
+                const facetGeo = new THREE.BoxGeometry(0.032 * scale, 0.014 * scale, 0.014 * scale);
+                const facetMesh = createWireMesh(facetGeo, MATERIALS.subtleStructure, false);
+                facetMesh.position.set(bodyLen * 0.42, bodyRad * 1.15, side * bodyRad * 0.55);
+                vGroup.add(facetMesh);
+            });
+
+            return vGroup;
+        }
+
+        /**
+         * Builds the Articulated Feline Cranium, Zygomatic Arches, Eye Orbits, Mandible, and Dentition
+         */
+        function buildSkullAndJaw() {
+            const skullRoot = new THREE.Group();
+
+            // --- CRANIUM & SNOUT ---
+            const craniumGroup = new THREE.Group();
+
+            // Braincase (Neurocranium) - sculpted ellipsoid lattice
+            const brainGeo = new THREE.SphereGeometry(0.24, 16, 12);
+            brainGeo.scale(1.32, 0.92, 0.96);
+            const brainMesh = createWireMesh(brainGeo, MATERIALS.brightSilver, true);
+            brainMesh.position.set(0.02, 0.04, 0);
+            craniumGroup.add(brainMesh);
+
+            // Sagittal Crest & Occipital Ridge (distinctive predatory feline skull ridge)
+            const crestCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(-0.31, 0.06, 0),
+                new THREE.Vector3(-0.14, 0.24, 0),
+                new THREE.Vector3(0.08, 0.25, 0),
+                new THREE.Vector3(0.24, 0.17, 0)
+            ]);
+            const crestGeo = new THREE.TubeGeometry(crestCurve, 14, 0.012, 5, false);
+            craniumGroup.add(createWireMesh(crestGeo, MATERIALS.primaryWhite, true));
+
+            // Rostrum / Maxilla (Upper Snout & Nasal Bridge)
+            const snoutGeo = new THREE.CylinderGeometry(0.095, 0.165, 0.34, 10, 4);
+            snoutGeo.rotateZ(-Math.PI / 2);
+            snoutGeo.scale(1.0, 0.82, 0.88);
+            const snoutMesh = createWireMesh(snoutGeo, MATERIALS.brightSilver, true);
+            snoutMesh.position.set(0.36, -0.02, 0);
+            craniumGroup.add(snoutMesh);
+
+            // Nasal Aperture (hollow anterior nasal cavity)
+            const nasalGeo = new THREE.RingGeometry(0.032, 0.048, 8);
+            nasalGeo.rotateY(Math.PI / 2);
+            const nasalMesh = createWireMesh(nasalGeo, MATERIALS.primaryWhite, true);
+            nasalMesh.position.set(0.53, 0.01, 0);
+            craniumGroup.add(nasalMesh);
+
+            // Bilateral Eye Orbits & Prominent Zygomatic Arches (Cheekbones)
+            [-1, 1].forEach(side => {
+                // Orbital Rim
+                const orbitGeo = new THREE.TorusGeometry(0.078, 0.012, 6, 14);
+                const orbitMesh = createWireMesh(orbitGeo, MATERIALS.primaryWhite, true);
+                orbitMesh.position.set(0.23, 0.055, side * 0.135);
+                orbitMesh.rotation.y = side * 0.42;
+                orbitMesh.rotation.x = -0.15;
+                craniumGroup.add(orbitMesh);
+
+                // Zygomatic Arch sweeping from maxilla back to temporal bone
+                const zygoPoints = [
+                    new THREE.Vector3(0.24, -0.03, side * 0.13),
+                    new THREE.Vector3(0.11, -0.04, side * 0.235),
+                    new THREE.Vector3(-0.06, -0.02, side * 0.245),
+                    new THREE.Vector3(-0.20, 0.01, side * 0.16)
+                ];
+                craniumGroup.add(createTaperedCurvedBone(zygoPoints, 0.018, 0.014, 14, 6, MATERIALS.primaryWhite));
+
+                // Auditory Bulla (ear capsule at base of skull)
+                const bullaGeo = new THREE.SphereGeometry(0.052, 8, 6);
+                bullaGeo.scale(1.2, 0.85, 0.95);
+                const bullaMesh = createWireMesh(bullaGeo, MATERIALS.midGray, true);
+                bullaMesh.position.set(-0.14, -0.13, side * 0.125);
+                craniumGroup.add(bullaMesh);
+
+                // Upper Canine Fang (long curved saber-like feline canine)
+                const upperCanineCurve = new THREE.CatmullRomCurve3([
+                    new THREE.Vector3(0.45, -0.07, side * 0.068),
+                    new THREE.Vector3(0.465, -0.145, side * 0.066),
+                    new THREE.Vector3(0.455, -0.215, side * 0.062)
+                ]);
+                craniumGroup.add(createTaperedCurvedBone(upperCanineCurve.points, 0.018, 0.002, 8, 6, MATERIALS.primaryWhite));
+
+                // Upper Carnassial & Premolar Teeth
+                for (let t = 0; t < 4; t++) {
+                    const toothGeo = new THREE.ConeGeometry(0.014, 0.036, 4);
+                    toothGeo.rotateX(Math.PI);
+                    const tooth = createWireMesh(toothGeo, MATERIALS.fineDetail, false);
+                    tooth.position.set(0.38 - t * 0.048, -0.095, side * (0.075 + t * 0.012));
+                    craniumGroup.add(tooth);
+                }
+            });
+
+            // Upper Incisors (6 small front teeth)
+            for (let i = -2.5; i <= 2.5; i += 1) {
+                const incGeo = new THREE.ConeGeometry(0.006, 0.024, 4);
+                incGeo.rotateX(Math.PI);
+                const inc = createWireMesh(incGeo, MATERIALS.fineDetail, false);
+                inc.position.set(0.515, -0.078, i * 0.014);
+                craniumGroup.add(inc);
+            }
+
+            skullRoot.add(craniumGroup);
+
+            // --- ARTICULATED MANDIBLE (LOWER JAW) ---
+            const jawGroup = new THREE.Group();
+            jawGroup.position.set(-0.12, -0.09, 0); // Temporomandibular hinge pivot
+
+            [-1, 1].forEach(side => {
+                // Mandibular Body & Ascending Coronoid Ramus
+                const jawCurve = [
+                    new THREE.Vector3(0.60, -0.075, side * 0.022), // Symphysis (chin)
+                    new THREE.Vector3(0.44, -0.085, side * 0.072),
+                    new THREE.Vector3(0.22, -0.075, side * 0.115),
+                    new THREE.Vector3(0.04, -0.035, side * 0.145),
+                    new THREE.Vector3(-0.02, 0.065, side * 0.142) // Coronoid process
+                ];
+                jawGroup.add(createTaperedCurvedBone(jawCurve, 0.021, 0.015, 16, 6, MATERIALS.brightSilver));
+
+                // Lower Canine Tooth
+                const lowerCanineCurve = [
+                    new THREE.Vector3(0.56, -0.062, side * 0.048),
+                    new THREE.Vector3(0.578, -0.005, side * 0.046),
+                    new THREE.Vector3(0.572, 0.045, side * 0.044)
+                ];
+                jawGroup.add(createTaperedCurvedBone(lowerCanineCurve, 0.015, 0.002, 8, 6, MATERIALS.primaryWhite));
+
+                // Lower Molars / Premolars
+                for (let t = 0; t < 3; t++) {
+                    const mGeo = new THREE.ConeGeometry(0.013, 0.032, 4);
+                    const mTooth = createWireMesh(mGeo, MATERIALS.fineDetail, false);
+                    mTooth.position.set(0.46 - t * 0.052, -0.055, side * (0.068 + t * 0.012));
+                    jawGroup.add(mTooth);
+                }
+            });
+
+            // Subtle slight predatory jaw opening angle
+            jawGroup.rotation.z = -0.14;
+            skullRoot.add(jawGroup);
+            animatedParts.jawGroup = jawGroup;
+
+            return skullRoot;
+        }
+
+        /**
+         * Builds the Complete Articulated Spine, Thoracic Ribcage, Sternum, Pelvis, Limbs, and Tail
+         */
+        function buildFullSkeleton() {
+            const root = new THREE.Group();
+
+            // 1. DEFINE ANATOMICAL SPINAL CURVE (Graceful S-Curve from Sacrum -> Lumbar -> Thoracic -> Cervical)
+            // Coordinates in world units (X: posterior-to-anterior, Y: height, Z: lateral)
+            const spineControlPoints = [
+                new THREE.Vector3(-1.55, 0.98, 0),  // Sacrum / Pelvis base
+                new THREE.Vector3(-1.10, 1.07, 0),  // Mid-Lumbar arch
+                new THREE.Vector3(-0.55, 1.12, 0),  // Thoracolumbar apex
+                new THREE.Vector3(0.10, 1.06, 0),   // Mid-Thoracic
+                new THREE.Vector3(0.75, 0.96, 0),   // Anterior Thoracic / Withers
+                new THREE.Vector3(1.22, 0.98, 0),   // Cervicothoracic junction
+                new THREE.Vector3(1.58, 1.18, 0),   // Mid-Cervical sweep
+                new THREE.Vector3(1.88, 1.38, 0)    // Atlas / Occipital condyle (skull base)
+            ];
+
+            const spineCurve = new THREE.CatmullRomCurve3(spineControlPoints);
+
+            // Total 27 pre-caudal vertebrae: 7 Cervical, 13 Thoracic, 7 Lumbar
+            const totalVertebrae = 27;
+            const spineContainer = new THREE.Group();
+
+            for (let i = 0; i < totalVertebrae; i++) {
+                const t = i / (totalVertebrae - 1);
+                const pos = spineCurve.getPointAt(t);
+                const tangent = spineCurve.getTangentAt(t);
+
+                // Determine anatomical region
+                const isLumbar = i < 7;
+                const isThoracic = i >= 7 && i < 20;
+                const isCervical = i >= 20;
+
+                let scale = 1.0;
+                let spinousH = 0.12;
+                let spinousAng = -0.25;
+                let transW = 0.14;
+
+                if (isLumbar) {
+                    scale = 1.12;
+                    spinousH = 0.15;
+                    spinousAng = 0.22; // Lumbar spines tilt forward
+                    transW = 0.21;     // Wide lumbar transverse wings
+                } else if (isThoracic) {
+                    const thoracicIdx = i - 7; // 0 (T13) to 12 (T1)
+                    scale = 0.98;
+                    // Prominent tall neural spines at the shoulders/withers (T1-T5)
+                    spinousH = 0.14 + Math.sin((thoracicIdx / 12) * Math.PI) * 0.19;
+                    spinousAng = -0.38; // Thoracic spines sweep backward
+                    transW = 0.11;
+                } else if (isCervical) {
+                    const cervIdx = i - 20;
+                    scale = 1.04 + (cervIdx / 6) * 0.15;
+                    spinousH = cervIdx === 5 ? 0.13 : 0.06; // Axis (C2) has prominent blade
+                    spinousAng = 0.1;
+                    transW = cervIdx === 6 ? 0.22 : 0.14; // Atlas (C1) has broad wings
+                }
+
+                const vertebra = createVertebra(scale, spinousH, spinousAng, transW, isCervical);
+                vertebra.position.copy(pos);
+
+                // Align vertebra X-axis along spinal tangent
+                const angleZ = Math.atan2(tangent.y, tangent.x);
+                vertebra.rotation.z = angleZ;
+
+                spineContainer.add(vertebra);
+                animatedParts.spineGroups.push({
+                    mesh: vertebra,
+                    baseY: pos.y,
+                    phase: t * Math.PI * 2
+                });
+
+                // --- ATTACH 13 PAIRS OF THORACIC RIBS ---
+                if (isThoracic) {
+                    const ribIndex = 12 - (i - 7); // 0 = 1st anterior rib, 12 = 13th floating rib
+                    const ribProgress = ribIndex / 12; // 0 (front) to 1 (back)
+
+                    // Rib cage profile: narrower at chest inlet, widest at mid-thorax, tapering at floating ribs
+                    const depthFactor = Math.sin(Math.pow(ribProgress, 0.78) * Math.PI * 0.88 + 0.22);
+                    const widthFactor = Math.sin(Math.pow(ribProgress, 0.72) * Math.PI * 0.9 + 0.2);
+
+                    const ribDrop = 0.24 + depthFactor * 0.34;
+                    const ribSpread = 0.13 + widthFactor * 0.23;
+                    const backwardSweep = -0.06 - ribProgress * 0.18;
+
+                    [-1, 1].forEach(side => {
+                        const ribPoints = [
+                            new THREE.Vector3(pos.x, pos.y + 0.01, side * 0.045),
+                            new THREE.Vector3(pos.x + backwardSweep * 0.35, pos.y - ribDrop * 0.18, side * (ribSpread * 0.82)),
+                            new THREE.Vector3(pos.x + backwardSweep * 0.85, pos.y - ribDrop * 0.62, side * ribSpread),
+                            new THREE.Vector3(pos.x + backwardSweep, pos.y - ribDrop * 0.94, side * (ribSpread * 0.52))
+                        ];
+
+                        // True ribs (0..8) connect via costal cartilage to the sternum
+                        if (ribIndex <= 8) {
+                            const sternumX = pos.x + backwardSweep * 0.75 + 0.06;
+                            const sternumY = pos.y - ribDrop - 0.02;
+                            ribPoints.push(new THREE.Vector3(sternumX, sternumY, side * 0.032));
+                        }
+
+                        const ribMesh = createTaperedCurvedBone(
+                            ribPoints,
+                            0.016,
+                            0.009,
+                            20,
+                            6,
+                            ribIndex % 2 === 0 ? MATERIALS.brightSilver : MATERIALS.midGray
+                        );
+
+                        spineContainer.add(ribMesh);
+                        animatedParts.ribs.push({
+                            mesh: ribMesh,
+                            side: side,
+                            index: ribIndex,
+                            baseScaleZ: 1.0,
+                            baseScaleY: 1.0
+                        });
+                    });
+                }
+            }
+            root.add(spineContainer);
+
+            // 2. STERNUM (Segmented Breastbone with Manubrium & Xiphoid Process)
+            const sternumGroup = new THREE.Group();
+            const sternumPoints = [
+                new THREE.Vector3(1.18, 0.65, 0), // Manubrium (front tip)
+                new THREE.Vector3(0.92, 0.52, 0),
+                new THREE.Vector3(0.62, 0.46, 0),
+                new THREE.Vector3(0.34, 0.48, 0),
+                new THREE.Vector3(0.16, 0.53, 0)  // Xiphoid cartilage tip
+            ];
+            const sternumCurve = new THREE.CatmullRomCurve3(sternumPoints);
+            for (let s = 0; s < 7; s++) {
+                const st = (s + 0.5) / 7;
+                const sPos = sternumCurve.getPointAt(st);
+                const sTan = sternumCurve.getTangentAt(st);
+                const sternebraGeo = new THREE.CylinderGeometry(0.018, 0.021, 0.13, 6);
+                sternebraGeo.rotateZ(Math.PI / 2);
+                const sternebra = createWireMesh(sternebraGeo, MATERIALS.primaryWhite, true);
+                sternebra.position.copy(sPos);
+                sternebra.rotation.z = Math.atan2(sTan.y, sTan.x);
+                sternumGroup.add(sternebra);
+            }
+            root.add(sternumGroup);
+            animatedParts.sternum = sternumGroup;
+
+            // 3. CRANIUM & MANDIBLE AT ATLAS (C1)
+            const headGroup = buildSkullAndJaw();
+            headGroup.position.set(1.94, 1.40, 0);
+            headGroup.rotation.z = -0.16; // Predatory forward gaze posture
+            root.add(headGroup);
+            animatedParts.headGroup = headGroup;
+
+            // 4. ARTICULATED TAPERING TAIL (22 Caudal Vertebrae in a graceful S-arc)
+            const tailCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(-1.58, 0.97, 0),
+                new THREE.Vector3(-1.95, 0.86, 0.02),
+                new THREE.Vector3(-2.32, 0.64, 0.05),
+                new THREE.Vector3(-2.65, 0.45, 0.02),
+                new THREE.Vector3(-2.98, 0.42, -0.04),
+                new THREE.Vector3(-3.26, 0.56, -0.08)
+            ]);
+
+            const caudalCount = 22;
+            let parentTailPivot = root;
+
+            for (let c = 0; c < caudalCount; c++) {
+                const t0 = c / caudalCount;
+                const t1 = (c + 1) / caudalCount;
+                const p0 = tailCurve.getPointAt(t0);
+                const p1 = tailCurve.getPointAt(t1);
+
+                const segPivot = new THREE.Group();
+                if (c === 0) {
+                    segPivot.position.copy(p0);
+                } else {
+                    const prevP0 = tailCurve.getPointAt((c - 1) / caudalCount);
+                    segPivot.position.subVectors(p0, prevP0);
+                }
+
+                const taper = 1.0 - t0 * 0.78;
+                const localEnd = new THREE.Vector3().subVectors(p1, p0);
+
+                const caudalBone = createAnatomicalLongBone(
+                    new THREE.Vector3(0, 0, 0),
+                    localEnd,
+                    0.032 * taper,
+                    0.018 * taper,
+                    0.028 * taper,
+                    c < 10 ? MATERIALS.brightSilver : MATERIALS.midGray,
+                    8
+                );
+                segPivot.add(caudalBone);
+
+                // Proximal caudal vertebrae retain miniature transverse processes
+                if (c < 7) {
+                    const miniVert = createVertebra(0.65 * taper, 0.03 * taper, -0.4, 0.07 * taper, false);
+                    segPivot.add(miniVert);
+                }
+
+                parentTailPivot.add(segPivot);
+                animatedParts.tailSegments.push({
+                    pivot: segPivot,
+                    index: c
+                });
+                parentTailPivot = segPivot;
+            }
+
+            // 5. PELVIC GIRDLE (Ilium, Ischium, Pubis, Acetabulum Hip Sockets)
+            const pelvisGroup = new THREE.Group();
+            [-1, 1].forEach(side => {
+                // Iliac Wing (sweeping forward & upward to sacrum)
+                const iliumGeo = new THREE.BoxGeometry(0.28, 0.13, 0.022, 4, 2, 1);
+                const ilium = createWireMesh(iliumGeo, MATERIALS.primaryWhite, true);
+                ilium.position.set(-1.52, 0.96, side * 0.115);
+                ilium.rotation.z = -0.32;
+                ilium.rotation.y = side * 0.22;
+                pelvisGroup.add(ilium);
+
+                // Ischium & Pubic Arch (extending backward & downward)
+                const ischiumCurve = [
+                    new THREE.Vector3(-1.42, 0.94, side * 0.11),
+                    new THREE.Vector3(-1.62, 0.82, side * 0.145),
+                    new THREE.Vector3(-1.82, 0.80, side * 0.125),
+                    new THREE.Vector3(-1.74, 0.72, side * 0.04)
+                ];
+                pelvisGroup.add(createTaperedCurvedBone(ischiumCurve, 0.024, 0.016, 12, 6, MATERIALS.brightSilver));
+
+                // Acetabulum (Hip Socket Ring)
+                const hipSocketGeo = new THREE.TorusGeometry(0.052, 0.014, 6, 12);
+                hipSocketGeo.rotateX(Math.PI / 2);
+                const hipSocket = createWireMesh(hipSocketGeo, MATERIALS.primaryWhite, true);
+                hipSocket.position.set(-1.62, 0.82, side * 0.155);
+                pelvisGroup.add(hipSocket);
+            });
+            root.add(pelvisGroup);
+
+            // 6. BILATERAL FORELIMBS (Scapula, Humerus, Radius/Ulna, Carpals, Metacarpals & Claws)
+            [-1, 1].forEach(side => {
+                const zOffset = side * 0.21;
+                const strideShift = side === 1 ? 0.08 : -0.06; // Subtle natural stance asymmetry
+
+                // Scapula (Triangular Shoulder Blade with Scapular Spine Ridge)
+                const scapGroup = new THREE.Group();
+                const scapShape = new THREE.ConeGeometry(0.17, 0.42, 3, 3);
+                scapShape.scale(1.15, 1.0, 0.18);
+                const scapMesh = createWireMesh(scapShape, MATERIALS.brightSilver, true);
+                scapGroup.add(scapMesh);
+
+                // Prominent Scapular Spine Ridge
+                const spineRidgeGeo = new THREE.BoxGeometry(0.022, 0.38, 0.045);
+                const spineRidge = createWireMesh(spineRidgeGeo, MATERIALS.primaryWhite, false);
+                spineRidge.position.z = side * 0.02;
+                scapGroup.add(spineRidge);
+
+                scapGroup.position.set(1.06 + strideShift * 0.4, 0.94, side * 0.19);
+                scapGroup.rotation.z = 0.48;
+                scapGroup.rotation.x = side * -0.14;
+                root.add(scapGroup);
+
+                // Forelimb Joint Landmarks
+                const shoulder = new THREE.Vector3(1.18 + strideShift * 0.5, 0.76, zOffset);
+                const elbow = new THREE.Vector3(0.92 + strideShift * 0.2, 0.44, zOffset + side * 0.02);
+                const wrist = new THREE.Vector3(1.04 + strideShift, 0.11, zOffset);
+
+                // Humerus (Upper Arm)
+                root.add(createAnatomicalLongBone(shoulder, elbow, 0.044, 0.024, 0.042, MATERIALS.primaryWhite, 10));
+
+                // Radius & Ulna (Dual Forearm Bones with Olecranon Elbow Point)
+                const olecranon = new THREE.Vector3(elbow.x - 0.055, elbow.y + 0.045, elbow.z);
+                root.add(createAnatomicalLongBone(olecranon, wrist, 0.032, 0.015, 0.026, MATERIALS.brightSilver, 8)); // Ulna
+                const radiusStart = new THREE.Vector3(elbow.x + 0.018, elbow.y - 0.01, elbow.z - side * 0.012);
+                const radiusEnd = new THREE.Vector3(wrist.x + 0.016, wrist.y, wrist.z - side * 0.012);
+                root.add(createAnatomicalLongBone(radiusStart, radiusEnd, 0.026, 0.017, 0.030, MATERIALS.midGray, 8)); // Radius
+
+                // Carpus (Wrist Joint Cluster)
+                const carpalGeo = new THREE.CylinderGeometry(0.034, 0.036, 0.038, 8);
+                const carpal = createWireMesh(carpalGeo, MATERIALS.primaryWhite, true);
+                carpal.position.copy(wrist);
+                root.add(carpal);
+
+                // 4 Articulated Digits (Metacarpals + Proximal/Distal Phalanges + Retractable Claws)
+                for (let d = -1.5; d <= 1.5; d += 1) {
+                    const digitSpread = d * 0.018;
+                    const metaStart = new THREE.Vector3(wrist.x + 0.01, wrist.y - 0.015, wrist.z + digitSpread);
+                    const knuckle = new THREE.Vector3(wrist.x + 0.065, 0.025, wrist.z + digitSpread * 1.25);
+                    const toeTip = new THREE.Vector3(knuckle.x + 0.048, 0.012, knuckle.z);
+
+                    // Metacarpal
+                    root.add(createAnatomicalLongBone(metaStart, knuckle, 0.011, 0.007, 0.010, MATERIALS.brightSilver, 6));
+                    // Phalanx
+                    root.add(createAnatomicalLongBone(knuckle, toeTip, 0.009, 0.006, 0.008, MATERIALS.midGray, 6));
+
+                    // Curved Feline Claw Sheath
+                    const clawCurve = [
+                        toeTip,
+                        new THREE.Vector3(toeTip.x + 0.022, toeTip.y + 0.012, toeTip.z),
+                        new THREE.Vector3(toeTip.x + 0.034, toeTip.y - 0.008, toeTip.z)
+                    ];
+                    root.add(createTaperedCurvedBone(clawCurve, 0.007, 0.001, 6, 4, MATERIALS.primaryWhite));
+                }
+            });
+
+            // 7. BILATERAL HINDLIMBS (Femur, Patella, Tibia/Fibula, Tarsals/Calcaneus Heel, Metatarsals & Claws)
+            [-1, 1].forEach(side => {
+                const zOffset = side * 0.175;
+                const strideShift = side === 1 ? -0.07 : 0.08;
+
+                const hip = new THREE.Vector3(-1.62, 0.82, zOffset);
+                const knee = new THREE.Vector3(-1.38 + strideShift * 0.4, 0.46, zOffset + side * 0.03);
+                const hock = new THREE.Vector3(-1.72 + strideShift * 0.8, 0.18, zOffset + side * 0.015);
+                const pawBase = new THREE.Vector3(-1.62 + strideShift, 0.025, zOffset + side * 0.015);
+
+                // Femur (Thigh Bone)
+                root.add(createAnatomicalLongBone(hip, knee, 0.046, 0.026, 0.045, MATERIALS.primaryWhite, 10));
+
+                // Patella (Kneecap)
+                const patellaGeo = new THREE.SphereGeometry(0.024, 6, 6);
+                patellaGeo.scale(0.8, 1.2, 1.0);
+                const patella = createWireMesh(patellaGeo, MATERIALS.primaryWhite, true);
+                patella.position.set(knee.x + 0.032, knee.y, knee.z);
+                root.add(patella);
+
+                // Tibia (Main Shin Bone) & Slender Fibula
+                root.add(createAnatomicalLongBone(knee, hock, 0.042, 0.020, 0.032, MATERIALS.brightSilver, 10));
+                const fibulaStart = new THREE.Vector3(knee.x - 0.018, knee.y - 0.02, knee.z + side * 0.016);
+                const fibulaEnd = new THREE.Vector3(hock.x - 0.012, hock.y, hock.z + side * 0.014);
+                root.add(createAnatomicalLongBone(fibulaStart, fibulaEnd, 0.012, 0.006, 0.010, MATERIALS.subtleStructure, 6));
+
+                // Calcaneus (Prominent Heel Spur at Hock Joint)
+                const heelSpur = new THREE.Vector3(hock.x - 0.068, hock.y + 0.038, hock.z);
+                root.add(createAnatomicalLongBone(heelSpur, hock, 0.022, 0.018, 0.025, MATERIALS.primaryWhite, 8));
+
+                // 4 Articulated Hind Digits (Metatarsals + Phalanges + Claws)
+                for (let d = -1.5; d <= 1.5; d += 1) {
+                    const digitSpread = d * 0.016;
+                    const metaStart = new THREE.Vector3(hock.x + 0.01, hock.y - 0.015, hock.z + digitSpread);
+                    const knuckle = new THREE.Vector3(pawBase.x, pawBase.y, pawBase.z + digitSpread * 1.2);
+                    const toeTip = new THREE.Vector3(knuckle.x + 0.046, 0.012, knuckle.z);
+
+                    root.add(createAnatomicalLongBone(metaStart, knuckle, 0.012, 0.008, 0.011, MATERIALS.brightSilver, 6));
+                    root.add(createAnatomicalLongBone(knuckle, toeTip, 0.009, 0.006, 0.008, MATERIALS.midGray, 6));
+
+                    const clawCurve = [
+                        toeTip,
+                        new THREE.Vector3(toeTip.x + 0.020, toeTip.y + 0.010, toeTip.z),
+                        new THREE.Vector3(toeTip.x + 0.032, toeTip.y - 0.008, toeTip.z)
+                    ];
+                    root.add(createTaperedCurvedBone(clawCurve, 0.006, 0.001, 6, 4, MATERIALS.primaryWhite));
+                }
+            });
+
+            return root;
+        }
+
+        /**
+         * Initializes WebGL Renderer, Pure Black Scene, Depth Fog, Camera, and OrbitControls
+         */
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            // 1. Pure Black Scene with Subtle Spatial Depth Fog
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x000000);
+            scene.fog = new THREE.FogExp2(0x000000, 0.058);
+
+            // 2. Perspective Camera with Realistic Anatomical Field of View
+            camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.copy(CAMERA_PRESETS.full.pos);
+
+            // 3. Antialiased WebGL Renderer
+            renderer = new THREE.WebGLRenderer({
+                antialias: true,
+                powerPreference: 'high-performance'
+            });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setClearColor(0x000000, 1);
+            container.appendChild(renderer.domElement);
+
+            // 4. Smooth Damped OrbitControls (LMB Rotate, Scroll Zoom, RMB Pan)
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.target.copy(CAMERA_PRESETS.full.lookAt);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.055;
+            controls.rotateSpeed = 0.75;
+            controls.zoomSpeed = 0.9;
+            controls.panSpeed = 0.8;
+            controls.minDistance = 1.2;
+            controls.maxDistance = 18.0;
+            controls.update();
+
+            // Cancel smooth camera preset glide if user manually grabs the view
+            controls.addEventListener('start', () => {
+                cameraTransition.active = false;
+            });
+
+            // 5. Construct Procedural 3D Skeleton
+            skeletonRoot = buildFullSkeleton();
+            scene.add(skeletonRoot);
+
+            // 6. Bind Window Resize & UI Interactions
+            window.addEventListener('resize', onWindowResize);
+            setupUI();
+        }
+
+        /**
+         * Handles Responsive Viewport Resizing
+         */
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        /**
+         * Wires Up Minimal Museum HUD Controls & Keyboard Shortcuts
+         */
+        function setupUI() {
+            const presetButtons = document.querySelectorAll('.preset-btn');
+            const toggleMotionBtn = document.getElementById('toggle-motion-btn');
+            const motionLabel = document.getElementById('motion-label');
+            const motionDot = document.getElementById('motion-dot');
+            const resetCamBtn = document.getElementById('reset-cam-btn');
+            const toggleHudBtn = document.getElementById('toggle-hud-btn');
+            const hudIndicator = document.getElementById('hud-indicator');
+
+            // Camera Preset Buttons
+            presetButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const presetKey = btn.dataset.preset;
+                    const preset = CAMERA_PRESETS[presetKey];
+                    if (!preset) return;
+
+                    presetButtons.forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+
+                    cameraTransition.targetPos.copy(preset.pos);
+                    cameraTransition.targetLookAt.copy(preset.lookAt);
+                    cameraTransition.active = true;
+                });
+            });
+
+            // Reset Camera View
+            resetCamBtn.addEventListener('click', () => {
+                presetButtons.forEach(b => b.classList.toggle('active', b.dataset.preset === 'full'));
+                cameraTransition.targetPos.copy(CAMERA_PRESETS.full.pos);
+                cameraTransition.targetLookAt.copy(CAMERA_PRESETS.full.lookAt);
+                cameraTransition.active = true;
+            });
+
+            // Toggle Subtle Physiological Respiration & Tail Motion
+            toggleMotionBtn.addEventListener('click', () => {
+                isAnimating = !isAnimating;
+                motionLabel.textContent = isAnimating ? 'Respiration: Active' : 'Respiration: Paused';
+                if (isAnimating) {
+                    motionDot.classList.remove('bg-neutral-500');
+                    motionDot.classList.add('bg-emerald-400', 'animate-pulse');
+                } else {
+                    motionDot.classList.remove('bg-emerald-400', 'animate-pulse');
+                    motionDot.classList.add('bg-neutral-500');
+                }
+            });
+
+            // Hide / Show HUD Overlay
+            let hudVisible = true;
+            function toggleHUD() {
+                hudVisible = !hudVisible;
+                const hudElements = [
+                    document.getElementById('hud-header'),
+                    document.getElementById('hud-controls'),
+                    document.getElementById('hud-legend')
+                ];
+                hudElements.forEach(el => {
+                    if (el) el.classList.toggle('hud-hidden', !hudVisible);
+                });
+                hudIndicator.classList.toggle('bg-white', hudVisible);
+                hudIndicator.classList.toggle('bg-neutral-600', !hudVisible);
+            }
+
+            toggleHudBtn.addEventListener('click', toggleHUD);
+            window.addEventListener('keydown', (e) => {
+                if (e.key.toLowerCase() === 'h') toggleHUD();
+                if (e.key === ' ') {
+                    e.preventDefault();
+                    toggleMotionBtn.click();
+                }
+            });
+        }
+
+        /**
+         * 60fps Animation Loop:
+         * - Subtle thoracic ribcage expansion/contraction (respiration)
+         * - Gentle sinusoidal wave propagation along the articulated caudal tail
+         * - Micro-articulation of cranium and mandible
+         * - Smooth camera preset interpolation
+         */
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const elapsed = clock.getElapsedTime();
+
+            if (isAnimating) {
+                // 1. Subtle Thoracic Respiration (smooth ~0.35 Hz breathing cycle)
+                const breathPhase = Math.sin(elapsed * 2.1);
+                const breathExpand = 1.0 + breathPhase * 0.022;
+
+                for (let i = 0; i < animatedParts.ribs.length; i++) {
+                    const ribObj = animatedParts.ribs[i];
+                    // Posterior ribs expand slightly more than anterior ribs
+                    const weight = 0.4 + (ribObj.index / 12) * 0.6;
+                    ribObj.mesh.scale.z = 1.0 + (breathExpand - 1.0) * weight * 1.4;
+                    ribObj.mesh.scale.y = 1.0 + (breathExpand - 1.0) * weight * 0.6;
+                }
+
+                if (animatedParts.sternum) {
+                    animatedParts.sternum.position.y = breathPhase * -0.007;
+                }
+
+                // 2. Gentle Ambient Cranium & Mandible Micro-Motion
+                if (animatedParts.headGroup) {
+                    animatedParts.headGroup.rotation.z = -0.16 + Math.sin(elapsed * 1.05) * 0.018;
+                    animatedParts.headGroup.rotation.y = Math.cos(elapsed * 0.75) * 0.025;
+                }
+                if (animatedParts.jawGroup) {
+                    animatedParts.jawGroup.rotation.z = -0.14 + Math.sin(elapsed * 2.1 - 0.5) * 0.015;
+                }
+
+                // 3. Fluid Articulated Tail Wave Propagation
+                for (let i = 0; i < animatedParts.tailSegments.length; i++) {
+                    const seg = animatedParts.tailSegments[i];
+                    const waveFactor = (i / animatedParts.tailSegments.length);
+                    seg.pivot.rotation.y = Math.sin(elapsed * 1.5 - i * 0.22) * 0.026 * (0.4 + waveFactor);
+                    seg.pivot.rotation.z = Math.cos(elapsed * 1.15 - i * 0.18) * 0.014 * (0.3 + waveFactor);
+                }
+            }
+
+            // Smooth Camera Preset Transition
+            if (cameraTransition.active) {
+                camera.position.lerp(cameraTransition.targetPos, 0.065);
+                controls.target.lerp(cameraTransition.targetLookAt, 0.065);
+
+                if (
+                    camera.position.distanceTo(cameraTransition.targetPos) < 0.01 &&
+                    controls.target.distanceTo(cameraTransition.targetLookAt) < 0.01
+                ) {
+                    cameraTransition.active = false;
+                }
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // Start Application on Window Load
+        window.onload = function () {
+            init();
+            animate();
+        };
+    </script>
+</body>
+</html>
